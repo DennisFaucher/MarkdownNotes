@@ -22,6 +22,7 @@ function renderSnippet(snippet: string): ReactNode[] {
 export function SearchModal() {
   const open = useUiStore((s) => s.searchOpen);
   const closeSearch = useUiStore((s) => s.closeSearch);
+  const requestScroll = useUiStore((s) => s.requestScroll);
   const openTab = useTabsStore((s) => s.openTab);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -66,10 +67,19 @@ export function SearchModal() {
   const itemCount = results.length + (showCreateOption ? 1 : 0);
 
   const openResult = (r: SearchResult) => {
+    // Same jump-to-the-exact-block behaviour as a To Dos entry: the modal
+    // hands the matched block's index over as a one-shot scroll request, and
+    // the target view (JournalDayView / PageView, via useScrollToBlock)
+    // expands any collapsed ancestor, scrolls the block into the centre and
+    // flashes it. Set before openTab so the request is waiting when the view
+    // mounts; re-clicking a result in an already-open tab still works because
+    // pendingScroll lives outside the tab identity (see AGENTS §7).
     if (r.pageKind === "journal") {
       const id = r.path.split("/").pop()!.replace(/\.md$/, "");
+      requestScroll({ docId: id, blockIndex: r.blockIndex });
       openTab({ kind: "journal-day", id, title: r.pageTitle });
     } else {
+      requestScroll({ docId: r.pageTitle, blockIndex: r.blockIndex });
       openTab({ kind: "page", id: r.pageTitle, title: r.pageTitle });
     }
     closeSearch();

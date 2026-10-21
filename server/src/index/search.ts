@@ -14,6 +14,11 @@ export interface SearchResult {
   // depth is 0; the client skips rendering the breadcrumb in that case.
   topContent: string;
   depth: number;
+  // block_index, not blockId: ids are regenerated randomly on every parse
+  // (see AGENTS §7), so the only stable handle on a block across requests is
+  // its index. This is what lets a search result open its page and scroll to
+  // the exact block, the same way a To Dos entry does.
+  blockIndex: number;
 }
 
 // Sentinel control characters, not HTML tags — snippet() returns note content
@@ -46,7 +51,8 @@ export function searchBlocks(query: string, limit = SEARCH_LIMIT): SearchResult[
     const rows = db
       .prepare(
         `SELECT blocks_fts.block_id AS blockId, blocks_fts.path AS path, files.title AS pageTitle, files.kind AS pageKind,
-                snippet(blocks_fts, 0, ?, ?, '…', 12) AS snippet, blocks.top_content AS topContent, blocks.depth AS depth
+                snippet(blocks_fts, 0, ?, ?, '…', 12) AS snippet, blocks.top_content AS topContent, blocks.depth AS depth,
+                blocks.block_index AS blockIndex
          FROM blocks_fts
          JOIN files ON files.path = blocks_fts.path
          JOIN blocks ON blocks.id = blocks_fts.block_id

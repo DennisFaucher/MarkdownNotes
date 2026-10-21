@@ -43,6 +43,7 @@ export interface SearchResult {
   snippet: string;
   topContent: string;
   depth: number;
+  blockIndex: number;
 }
 
 export function searchNotes(query: string): Promise<{ results: SearchResult[] }> {
