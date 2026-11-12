@@ -33,12 +33,20 @@ export function useLiveSync(): void {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    async function handleHash(docId: string, hash: string | null) {
+    async function handleHash(docId: string, hash: string | null, sentVersion: string | undefined) {
       const doc = useDocStore.getState().docs[docId];
       if (!doc) return; // not open anymore — nothing to reconcile
 
+      // The answer describes the disk as of when the poll was *sent*. If this
+      // tab saved (or is mid-save) since then, it's stale: e.g. a brand-new
+      // journal day polled as "no file" just before the first autosave created
+      // it. Acting on it would flag a bogus conflict. The next poll is current.
+      if (doc.saving || doc.version !== sentVersion) return;
+
       if (hash === null) {
-        if (doc.dirty) useDocStore.getState().setConflict(docId, true);
+        // version "" means we loaded a day with no file yet, so "no file" is
+        // exactly what we expect — only a file that *vanished* is a conflict.
+        if (doc.dirty && doc.version !== "") useDocStore.getState().setConflict(docId, true);
         return;
       }
       if (hash === doc.version || hash === recentSelfSaves.get(docId)) return;
@@ -61,12 +69,14 @@ export function useLiveSync(): void {
 
     async function poll() {
       if (stopped) return;
-      const docs = Object.values(useDocStore.getState().docs).map((d) => ({ docId: d.id, kind: d.kind }));
+      const open = Object.values(useDocStore.getState().docs);
+      const docs = open.map((d) => ({ docId: d.id, kind: d.kind }));
+      const sentVersions = new Map(open.map((d) => [d.id, d.version]));
       if (docs.length > 0) {
         try {
           const { hashes } = await checkSync(docs);
           for (const [docId, hash] of Object.entries(hashes)) {
-            await handleHash(docId, hash);
+            await handleHash(docId, hash, sentVersions.get(docId));
           }
         } catch {
           // best-effort — a transient network hiccup just means the next poll retries
