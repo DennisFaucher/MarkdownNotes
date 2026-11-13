@@ -200,22 +200,37 @@ function blockLines(el: Element, depth: number): string[] {
 
   const heading = HEADING_RE.exec(tag);
   const headingLevel = heading ? Number(heading[1]) : ariaHeadingLevel(el);
-  const inline: string[] = [];
-  const nested: string[] = [];
+  // Children are walked in document order: text before a block child is its own
+  // run, flushed when the block is reached. Collecting all inline text first and
+  // appending every block afterwards (the earlier behaviour) hoisted a nested
+  // list to the *end* of its container — an email's "<div>intro<ul>…</ul>
+  // closing text</div>" arrived as intro, closing text, then the list.
+  const out: string[] = [];
+  let inline: string[] = [];
+  let first = true;
+  const flush = () => {
+    const body = normalize(inline.join("")).trim();
+    inline = [];
+    if (!body) return;
+    const text = first && headingLevel ? `${"#".repeat(headingLevel)} ${body}` : body;
+    first = false;
+    const lines = text.split("\n");
+    out.push(...(tag === "BLOCKQUOTE" ? lines.map((l) => `> ${l}`.trimEnd()) : lines));
+  };
   for (const child of Array.from(el.childNodes)) {
-    if (isBlock(child)) nested.push(...blockLines(child as Element, depth));
-    else inline.push(inlineToMarkdown(child));
+    if (isBlock(child)) {
+      flush();
+      // A list that follows lead-in text inside the same block ("a couple of
+      // questions:" then its items) is that line's children, so indent it one
+      // level — parsePastedMarkdown nests by leading whitespace.
+      const isList = (child as Element).tagName === "UL" || (child as Element).tagName === "OL";
+      out.push(...blockLines(child as Element, isList && out.length ? depth + 1 : depth));
+    } else {
+      inline.push(inlineToMarkdown(child));
+    }
   }
-
-  const body = normalize(inline.join("")).trim();
-  if (headingLevel) return body ? [`${"#".repeat(headingLevel)} ${body}`, ...nested] : nested;
-
-  const lines = body ? body.split("\n") : [];
-  if (tag === "BLOCKQUOTE") {
-    const quoted = lines.map((l) => `> ${l}`.trimEnd());
-    return quoted.length ? [...quoted, ...nested] : nested;
-  }
-  return lines.length || nested.length ? [...lines, ...nested] : [];
+  flush();
+  return out;
 }
 
 function listLines(list: Element, depth: number): string[] {
