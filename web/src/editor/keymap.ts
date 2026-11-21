@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import { useDocStore } from "../state/useDocStore";
 import { useUiStore } from "../state/useUiStore";
 import { scheduleSave } from "../sync/autosave";
-import { caretColumn, isCaretOnFirstLine, isCaretOnLastLine, posAtColumnOnFirstLine, posAtColumnOnLastLine } from "./caret";
+import { isCaretOnFirstVisualLine, isCaretOnLastVisualLine, posAtVisualColumn, visualColumn } from "./caret";
 import * as ops from "./ops";
 
 export function handleBlockKeyDown(e: KeyboardEvent<HTMLTextAreaElement>, docId: string, index: number): void {
@@ -115,26 +115,26 @@ export function handleBlockKeyDown(e: KeyboardEvent<HTMLTextAreaElement>, docId:
   // behavior — without the shiftKey guard, reaching the first/last line while
   // shift-selecting would hijack the keystroke into cross-block navigation
   // instead of growing the selection.
-  if (e.key === "ArrowUp" && !isMod && !e.shiftKey && isCaretOnFirstLine(ta.value, pos)) {
+  if (e.key === "ArrowUp" && !isMod && !e.shiftKey && isCaretOnFirstVisualLine(ta, pos)) {
     const visible = ops.getVisibleIndices(blocks);
     const vi = visible.indexOf(index);
     if (vi > 0) {
       e.preventDefault();
-      const col = caretColumn(ta.value, pos);
+      const col = visualColumn(ta, pos);
       const prevBlock = blocks[visible[vi - 1]];
-      requestFocus({ docId, blockId: prevBlock.id, pos: posAtColumnOnLastLine(prevBlock.source, col) });
+      requestFocus({ docId, blockId: prevBlock.id, pos: posAtVisualColumn(ta, prevBlock.source, col, "last") });
     }
     return;
   }
 
-  if (e.key === "ArrowDown" && !isMod && !e.shiftKey && isCaretOnLastLine(ta.value, pos)) {
+  if (e.key === "ArrowDown" && !isMod && !e.shiftKey && isCaretOnLastVisualLine(ta, pos)) {
     const visible = ops.getVisibleIndices(blocks);
     const vi = visible.indexOf(index);
     if (vi < visible.length - 1) {
       e.preventDefault();
-      const col = caretColumn(ta.value, pos);
+      const col = visualColumn(ta, pos);
       const nextBlock = blocks[visible[vi + 1]];
-      requestFocus({ docId, blockId: nextBlock.id, pos: posAtColumnOnFirstLine(nextBlock.source, col) });
+      requestFocus({ docId, blockId: nextBlock.id, pos: posAtVisualColumn(ta, nextBlock.source, col, "first") });
     }
     return;
   }
