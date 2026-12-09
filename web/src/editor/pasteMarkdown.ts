@@ -7,6 +7,8 @@ export interface ParsedPasteLine {
 
 const LIST_MARKER_RE = /^([-*+]|\d+[.)])\s+(.*)$/;
 const HEADING_RE = /^(#{1,6})\s+/;
+// "1." / "2)" with nothing after it. See the pendingNumber note in parsePastedMarkdown.
+const LONE_NUMBER_RE = /^(\d+[.)])$/;
 
 /**
  * Turns pasted multi-line markdown into (depth, content) entries — the paste
@@ -41,6 +43,24 @@ export function parsePastedMarkdown(text: string, baseDepth: number): ParsedPast
   const stack: { key: number; depth: number }[] = [];
   let inFence = false;
   let fenceDepth = baseDepth;
+  // Copilot (and some other tools) put a list item's number on a line of its
+  // own and the item's text on the next line — "1." / "Start now: …". Read as
+  // two lines that is an empty numbered bullet followed by an unrelated one,
+  // with the numbers stranded. A number alone on a line is held here and joined
+  // to the next line of text instead, keeping the number: unlike a bullet, it
+  // says something the block itself does not.
+  let pendingNumber: string | null = null;
+
+  // A held number that never found its text (followed by a heading, a code
+  // fence, another number, or the end of the paste) is emitted as it was.
+  const flushPendingNumber = () => {
+    if (pendingNumber === null) return;
+    while (stack.length && stack[stack.length - 1].key >= 0) stack.pop();
+    const depth = stack.length ? stack[stack.length - 1].depth + 1 : baseDepth;
+    stack.push({ key: 0, depth });
+    lines.push({ depth, content: pendingNumber });
+    pendingNumber = null;
+  };
 
   for (const raw of rawLines) {
     const trimmed = raw.trim();
@@ -52,9 +72,19 @@ export function parsePastedMarkdown(text: string, baseDepth: number): ParsedPast
     }
 
     if (trimmed === "") {
+      if (pendingNumber !== null) continue; // blank line between a number and its text
       lines.push({ depth: stack.length ? stack[stack.length - 1].depth : baseDepth, content: "" });
       continue;
     }
+
+    const lone = LONE_NUMBER_RE.exec(trimmed);
+    if (lone) {
+      flushPendingNumber();
+      pendingNumber = lone[1];
+      continue;
+    }
+
+    if (pendingNumber !== null && (HEADING_RE.test(trimmed) || trimmed.startsWith("```"))) flushPendingNumber();
 
     const hm = HEADING_RE.exec(trimmed);
     if (hm) {
@@ -82,8 +112,13 @@ export function parsePastedMarkdown(text: string, baseDepth: number): ParsedPast
     let content = trimmed;
     const m = LIST_MARKER_RE.exec(content);
     if (m) content = m[2];
+    if (pendingNumber !== null) {
+      content = `${pendingNumber} ${content}`;
+      pendingNumber = null;
+    }
     lines.push({ depth, content });
   }
+  flushPendingNumber();
 
   return groupTables(realignBlankLines(lines));
 }
