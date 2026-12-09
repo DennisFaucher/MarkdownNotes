@@ -1,6 +1,7 @@
 import { useUiStore } from "../state/useUiStore";
 import { useCurrentDocId } from "../editor/currentDoc";
 import { useDocStore } from "../state/useDocStore";
+import { startNewEntryToday } from "../editor/newTodayEntry";
 import { IndentButtons } from "./IndentButtons";
 
 export function TopBar() {
@@ -38,6 +39,14 @@ export function TopBar() {
       </button>
       <button className="mn-search-trigger" onClick={openSearch} title="Search (Cmd+K)">
         🔍
+      </button>
+      <button
+        className="mn-new-entry-trigger"
+        onClick={() => void startNewEntryToday()}
+        title="New bullet at the top of today's journal"
+        aria-label="New entry at the top of today's journal"
+      >
+        📝
       </button>
       <button className="mn-calendar-trigger" onClick={openCalendar} title="Jump to date">
         📅

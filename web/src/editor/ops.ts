@@ -261,6 +261,13 @@ export function appendBlock(blocks: EditorBlock[], depth: number): { blocks: Edi
   return { blocks: [...blocks, created], focus: { blockId: created.id, pos: 0 } };
 }
 
+/** A new empty top-level block ahead of everything else — what pressing Enter at
+ *  the very start of the first block does, without needing the caret there. */
+export function prependBlock(blocks: EditorBlock[]): { blocks: EditorBlock[]; focus: FocusTarget } {
+  const created = makeBlock(0, "");
+  return { blocks: [created, ...blocks], focus: { blockId: created.id, pos: 0 } };
+}
+
 /** Like appendBlock, but with initial content — used when an image is
  *  dropped with no block focused, so it lands as its own new block rather
  *  than needing an existing one to insert into. */
